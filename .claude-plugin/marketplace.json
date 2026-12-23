@@ -1,0 +1,13 @@
+{
+  "name": "drill-dojo",
+  "owner": {
+    "name": "jlonge4"
+  },
+  "plugins": [
+    {
+      "name": "drill-dojo",
+      "source": "./",
+      "description": "Spaced-repetition coding drills in your terminal: DSA and PyTorch lessons, written from memory in nano, with belts, XP, streaks and a stats pane"
+    }
+  ]
+}

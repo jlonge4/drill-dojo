@@ -1,0 +1,39 @@
+{
+  "name": "drill-dojo",
+  "version": "1.0.0",
+  "description": "Spaced-repetition coding drills in your terminal: DSA and PyTorch lessons, written from memory in nano, with belts, XP, streaks and a stats pane",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "jlonge4",
+    "url": "https://github.com/jlonge4"
+  },
+  "repository": "https://github.com/jlonge4/drill-dojo",
+  "license": "MIT",
+  "keywords": [
+    "practice",
+    "spaced-repetition",
+    "dsa",
+    "pytorch",
+    "learning"
+  ],
+  "userConfig": {
+    "lessons_dir": {
+      "type": "string",
+      "title": "Lessons folder",
+      "description": "Absolute path to the dsa folder of your drill-dojo clone, e.g. /Users/you/drill-dojo/dsa",
+      "default": ""
+    },
+    "python": {
+      "type": "string",
+      "title": "Python",
+      "description": "The Python that runs drills. For PyTorch mode, use one that has torch installed (e.g. your venv's bin/python)",
+      "default": "python3"
+    },
+    "editor": {
+      "type": "string",
+      "title": "Editor",
+      "description": "Terminal editor for drills. On macOS, install GNU nano (brew install nano) and use /opt/homebrew/bin/nano, since the built-in nano is pico",
+      "default": "nano"
+    }
+  }
+}

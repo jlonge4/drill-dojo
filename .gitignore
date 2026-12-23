@@ -1,0 +1,7 @@
+# your drill progress and work files stay on your machine
+dsa/.drill/
+__pycache__/
+.venv/
+.DS_Store
+*.log
+.claude-plugin/types/

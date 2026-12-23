@@ -1,0 +1,47 @@
+# nano settings used only by drills (your own ~/.nanorc is untouched)
+
+# behaviour
+set autoindent
+set tabsize 4
+set tabstospaces
+set mouse
+set saveonexit          # ctrl+X saves and exits in one go, no questions
+
+# a quieter screen: no title bar or shortcut rows, just a slim bar at the bottom
+set minibar
+set nohelp
+set linenumbers
+set indicator
+set guidestripe 89
+set zap
+
+# colors (a soft dark theme)
+set numbercolor   #555
+set stripecolor   ,#222
+set scrollercolor #444
+set minicolor     #9ab,#222
+set promptcolor   #eee,#222
+set statuscolor   #eee,#222
+set errorcolor    #fff,#b44
+set selectedcolor #fff,#345
+set spotlightcolor #000,#db7
+set keycolor      #8bd
+set functioncolor #889
+
+# Python syntax
+syntax python "\.py$"
+header "^#!.*python"
+comment "#"
+color #ccd ".+"
+color #c7d "\<(and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\>"
+color #db7 "\<(True|False|None|self|cls)\>"
+color #5bb "\<(len|range|enumerate|zip|sorted|min|max|sum|any|all|list|dict|set|tuple|str|int|float|bool|print|isinstance|reversed|map|filter|abs|super|next|iter)\>"
+color #6ae "\<def [A-Za-z_][A-Za-z0-9_]*|\<class [A-Za-z_][A-Za-z0-9_]*"
+color #c7d "\<(def|class)\>"
+color #c96 "\<[0-9]+(\.[0-9]+)?\>"
+color #d67 "@[A-Za-z_.]+"
+color #9b7 "'([^'\\]|\\.)*'|"([^"\\]|\\.)*""
+color #9b7 start="'''([^'),]|$)" end="(^|[^(\])'''"
+color #789 start=""""([^"),]|$)" end="(^|[^(\])""""
+color #567 "(^|[[:blank:]])#.*"
+color ,#522 "[[:space:]]+$"
