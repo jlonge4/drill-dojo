@@ -48,13 +48,14 @@ streaks, trophies, and a stats pane with a GitHub-style heatmap and a skill tree
 ```
 /drill            next card: due reviews first, then new cards in lesson order
 /drill torch      PyTorch mode
+/drill random     a random lesson (due reviews still come first)
 /drill 09         a card from lesson 09 (or t04, or a function name like two_sum)
 /drill giveup     see a solution (the card comes back tomorrow)
-/drill skip       put the current card down without grading
+/drill skip       put the current card down (snoozed for today)
 /drill stats      the dojo pane: belt, streak, recall rate, heatmap, skill tree, trophies
 ```
 
-In nano, **ctrl+X saves and grades**. Exit without changing anything to back out.
+In nano, **ctrl+X saves and grades**. Exit without changing anything to back out (that card is snoozed for the day).
 If a drill fails, your code is kept for the next try, and you can ask Claude for a hint.
 
 ## How cards come back

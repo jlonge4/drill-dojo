@@ -91,8 +91,15 @@ def check(func, *cases, convert=None, any_order=None, uses=(), time_limit=TIME_L
     time_limit: seconds per test (torch.compile tests need longer)
     """
     name = func.__name__
-    if any(_is_stub(f) for f in (uses or [func])):
+    mine = list(uses or [func])
+    empty = [f for f in mine if _is_stub(f)]
+    if empty and len(empty) == len(mine):
         print(f"  ⬜ {name}: not started")
+        _results.append(False)
+        return
+    if empty:
+        names = ", ".join(f.__qualname__ for f in empty)
+        print(f"  ⬜ {name}: not finished, still just `pass`: {names}")
         _results.append(False)
         return
 

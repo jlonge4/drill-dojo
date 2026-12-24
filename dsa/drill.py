@@ -5,11 +5,12 @@ Each exercise is a flash card. You write it from memory in nano, with no
 autocomplete and no peeking at your old solution. Then the lesson's tests grade
 it, and the result decides when you see that card again:
 
+    first try, under a minute ->  easy: a big jump (new cards skip to 4 days)
     passed on the first try   ->  see it again later (the gap keeps growing)
     passed after retries      ->  a shorter gap
     gave up                   ->  back to tomorrow
 
-Run it on its own:       python drill.py            (python drill.py torch)
+Run it on its own:       python drill.py            (python drill.py torch, python drill.py random)
 The Claude Code mod:     /drill, which uses the JSON commands at the bottom.
 
 Progress lives in .drill/progress.json next to this file.
@@ -20,6 +21,7 @@ import datetime as dt
 import io
 import json
 import os
+import random
 import subprocess
 import sys
 import time
@@ -154,9 +156,37 @@ def level_info(xp):
 
 # ---------------------------------------------------------------- picking
 
+def snoozed(state):
+    """Cards put down today (backed out of or skipped), so they don't get dealt again right away."""
+    return {i for i, day in state.get("snoozed", {}).items() if day == today()}
+
+
+def snooze(state, card_id):
+    state["snoozed"] = {i: d for i, d in state.get("snoozed", {}).items() if d == today()}
+    state["snoozed"][card_id] = today()
+
+
+def pick_random(state, cards):
+    """Due reviews first (in random order), then the next new card of a random lesson."""
+    seen, day = state["cards"], today()
+    cards = [c for c in cards if c["id"] not in snoozed(state)] or cards
+    due = [c for c in cards if c["id"] in seen and seen[c["id"]]["due"] <= day]
+    if due:
+        return random.choice(due), "review"
+    next_new = {}
+    for c in cards:
+        if c["id"] not in seen:
+            next_new.setdefault(c["lesson"], c)  # each lesson's first unseen card
+    if next_new:
+        return random.choice(list(next_new.values())), "new"
+    return random.choice(cards), "practice"
+
+
 def pick(state, mode, query=None):
     """Due reviews first (most overdue first), then new cards in lesson order."""
     cards = all_cards(mode)
+    if query == "random":
+        return pick_random(state, cards)
     if query:
         cards = [c for c in cards if c["lesson"].startswith(query) or c["name"] == query
                  or query in c["lesson"]]
@@ -164,6 +194,8 @@ def pick(state, mode, query=None):
             return None, None
     day = today()
     seen = state["cards"]
+    if not query:
+        cards = [c for c in cards if c["id"] not in snoozed(state)]
     due = sorted((c for c in cards if c["id"] in seen and seen[c["id"]]["due"] <= day),
                  key=lambda c: seen[c["id"]]["due"])
     if due:
@@ -180,7 +212,7 @@ def start(state, mode, query=None):
     current = state.get("current")
     if current and mode_of(current["id"]) == mode and Path(current["path"]).exists():
         card = next((c for c in all_cards(mode) if c["id"] == current["id"]), None)
-        wanted = not query or (card and (card["lesson"].startswith(query) or query in (card["name"], card["lesson"])))
+        wanted = not query or query == "random" or (card and (card["lesson"].startswith(query) or query in (card["name"], card["lesson"])))
         if card and wanted:
             current["started"] = time.time()  # time this sitting, not the time since the card was dealt
             save(state)
@@ -275,6 +307,10 @@ def schedule(card, rating):
     """A small version of the SM-2 algorithm Anki uses."""
     if rating == "again":
         card.update(reps=0, interval=1, ease=max(1.3, card["ease"] - 0.2), lapses=card["lapses"] + 1)
+    elif rating == "easy":
+        card["interval"] = 4 if card["reps"] == 0 else round(max(card["interval"] + 1, card["interval"] * card["ease"] * 1.3))
+        card["ease"] = min(3.0, card["ease"] + 0.15)
+        card["reps"] += 1
     elif rating == "hard":
         card["interval"] = 1 if card["reps"] == 0 else max(card["interval"] + 1, round(card["interval"] * 1.2))
         card["ease"] = max(1.3, card["ease"] - 0.15)
@@ -302,10 +338,10 @@ def record(state, rating):
     card["history"].append([day, rating])
 
     seconds = time.time() - current["started"]
-    xp = {"again": 2, "hard": 10, "good": 15 if kind == "new" else 20}[rating]
+    xp = {"again": 2, "hard": 10, "good": 15 if kind == "new" else 20, "easy": 15 if kind == "new" else 20}[rating]
     if kind == "practice" and rating != "again":
         xp = 5
-    if rating == "good" and seconds < 180:
+    if rating in ("good", "easy") and seconds < 180:
         xp += 5  # speed bonus
     xp = round(xp * (1 + 0.1 * min(streak(state), 5)))
 
@@ -317,7 +353,7 @@ def record(state, rating):
     if stats["done"] == DAILY_GOAL:
         xp += 25
 
-    state["clean_run"] = state["clean_run"] + 1 if rating == "good" else 0
+    state["clean_run"] = state["clean_run"] + 1 if rating in ("good", "easy") else 0
     state["best_clean_run"] = max(state["best_clean_run"], state["clean_run"])
 
     new_badges = []
@@ -349,6 +385,9 @@ def record(state, rating):
 
     state["xp"] += xp
     stats["xp"] += xp
+    state.setdefault("log", []).append({"id": card_id, "name": current["name"], "rating": rating,
+                                         "day": day, "xp": xp, "due": card["due"]})
+    state["log"] = state["log"][-50:]
     state["current"] = None
     save(state)
     info = level_info(state["xp"])
@@ -365,13 +404,17 @@ def grade(state):
         return {"status": "none"}
     text = Path(current["path"]).read_text()
     if text == current["original"]:
+        snooze(state, current["id"])
+        state["current"] = None
+        save(state)
         return {"status": "unchanged", "name": current["name"]}
     passed, report = test_card(current["id"], current["path"])
     if not passed:
         current["attempts"] += 1
         save(state)
         return {"status": "failed", "name": current["name"], "report": report, "attempts": current["attempts"]}
-    rating = "good" if current["attempts"] == 0 else "hard"
+    quick = time.time() - current["started"] < 60
+    rating = "hard" if current["attempts"] else "easy" if quick else "good"
     return {"status": "passed", "name": current["name"], "report": report, **record(state, rating)}
 
 
@@ -385,6 +428,8 @@ def give_up(state):
 
 def skip(state):
     current = state.get("current")
+    if current:
+        snooze(state, current["id"])
     state["current"] = None
     save(state)
     return {"status": "skipped" if current else "none", "name": current and current["name"]}
@@ -420,6 +465,13 @@ def stats(state):
     first = add_days(this_monday, -77)
     heat = [state["days"].get(d, {}).get("done", 0) if d <= day else None
             for d in (add_days(first, i) for i in range(84))]
+    log = state.get("log") or sorted(  # older progress files have no log, so rebuild one from history
+        ({"id": cid, "name": cid.split(":")[1], "rating": r, "day": d, "xp": None, "due": c["due"]}
+         for cid, c in state["cards"].items() for d, r in c["history"]), key=lambda x: x["day"])
+    recent = []
+    for entry in reversed(log[-8:]):
+        due_in = (dt.date.fromisoformat(state["cards"].get(entry["id"], entry)["due"]) - dt.date.fromisoformat(day)).days
+        recent.append({**entry, "lesson": entry["id"].split(":")[0], "due_in": due_in})
     tomorrow = add_days(day, 1)
     current = state.get("current")
     return {
@@ -430,7 +482,7 @@ def stats(state):
         "retention_30d": recalled / reviews if reviews else None, "reviews_30d": reviews,
         "learned": len(state["cards"]),
         "mastered": sum(c["interval"] >= MASTERED_DAYS for c in state["cards"].values()),
-        "days": week, "heat": heat, "heat_start": first, "lessons": lessons,
+        "recent": recent, "days": week, "heat": heat, "heat_start": first, "lessons": lessons,
         "heat_months": [[w, dt.date.fromisoformat(add_days(first, 7 * w)).strftime("%b")] for w in range(12)
                         if w == 0 or add_days(first, 7 * w)[5:7] != add_days(first, 7 * w - 7)[5:7]],
         "catalog": [{"name": n, "why": w} for n, w in CATALOG], "clean_run": state["clean_run"],

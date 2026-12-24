@@ -11,15 +11,17 @@ let PYTHON = 'python3'
 let EDITOR: string[] = ['nano']
 const PANE = 'drill-dojo'
 
-const stats = atom({ plugin: 'drill-dojo', key: 'stats' } as const, null, { shape: 'stats-2' })
+const stats = atom({ plugin: 'drill-dojo', key: 'stats' } as const, null, { shape: 'stats-3' })
 const cards = atom({ plugin: 'drill-dojo', key: 'cards' } as const, [], { shape: 'cards-1' })
+const openSections = atom({ plugin: 'drill-dojo', key: 'open' } as const, null, { shape: 'open-1' })
 
 const HELP = [
   '/drill            next card (reviews that are due come first)',
   '/drill torch      PyTorch mode',
+  '/drill random     a random lesson (due reviews still come first)',
   '/drill 09         a card from lesson 09 (or t04, or a name like two_sum)',
   '/drill giveup     show the solution (the card comes back tomorrow)',
-  '/drill skip       put the current card down without grading it',
+  '/drill skip       put the current card down (snoozed for today)',
   '/drill stats      open the dojo pane',
 ].join('\n')
 
@@ -63,7 +65,8 @@ async function remember($: Engine, text: string, card: Card): Promise<string> {
 
 function passedText(r: Json): string {
   const gap = r.next_in_days ? `, next review in ${r.next_in_days} day(s)` : ''
-  const lines = [`✅ ${r.name}: ${r.rating === 'good' ? 'first try' : 'passed after retries'}, +${r.xp_gained} XP${gap}.`,
+  const how = r.rating === 'easy' ? 'easy, first try' : r.rating === 'good' ? 'first try' : 'passed after retries'
+  const lines = [`✅ ${r.kind === 'review' ? 'review' : r.kind === 'new' ? 'new card' : 'practice'} ${r.name}: ${how}, +${r.xp_gained} XP${gap}.`,
     `Streak ${r.streak} days, ${r.today_done}/${r.goal} today, ${r.seconds}s.`]
   if (r.leveled_up) lines.push(`Level up: level ${r.level}.`)
   for (const badge of r.achievements ?? []) lines.push(`Achievement: ${badge}.`)
@@ -83,7 +86,7 @@ async function runDrill($: Engine, args: string[]): Promise<string> {
 
   const r = await drill($, ['grade'])
   if (r.status === 'unchanged') {
-    return `Backed out of ${r.name}. /drill picks it back up, /drill skip puts it down.`
+    return `Backed out of ${r.name}, so it's snoozed for today. /drill deals another.`
   }
   if (r.status === 'failed') {
     const text = `❌ ${r.name}: attempt ${r.attempts} didn't pass.\n${r.report}`
@@ -100,12 +103,14 @@ function PassCard({ ui, r, width }: { ui: UI; r: Passed; width: number }) {
   const { Box, Text } = ui
   const belt = beltFor(r.level)
   const oldBelt = beltFor(r.old_level)
-  const clean = r.rating === 'good'
+  const clean = r.rating !== 'hard'
   const barWidth = Math.max(10, Math.min(30, width - 24))
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={clean ? C.good : C.warn} paddingX={1}>
       <Text>
-        <Chip ui={ui} label={clean ? '✓ FIRST TRY' : '✓ GOT THERE'} bg={clean ? C.good : C.warn} fg="#0b0f14" />
+        <Chip ui={ui} label={r.rating === 'easy' ? '⚡ EASY' : clean ? '✓ FIRST TRY' : '✓ GOT THERE'} bg={clean ? C.good : C.warn} fg="#0b0f14" />
+        <Text> </Text>
+        <Chip ui={ui} label={r.kind === 'review' ? '↻ REVIEW' : r.kind === 'new' ? '✦ NEW' : '◇ PRACTICE'} bg="#2b3040" fg={r.kind === 'new' ? C.gold : C.cyan} />
         <Text bold color={C.text}>  {r.name}</Text>
         <Text color={C.dim}>  ·  {r.title_card.replace(/^\S+ - /, '').toLowerCase()}</Text>
       </Text>
@@ -196,7 +201,7 @@ function CaughtUpCard({ ui, card }: { ui: UI; card: Extract<Card, { kind: 'caugh
     <Box flexDirection="column" borderStyle="round" borderColor={C.cyan} paddingX={1}>
       <Text bold color={C.cyan}>☯  ALL CAUGHT UP</Text>
       <Text color={C.text}>Nothing due in {card.mode} mode. {card.due_tomorrow} card{card.due_tomorrow === 1 ? '' : 's'} due tomorrow.</Text>
-      <Text color={C.dim}>Pick a lesson for extra practice: /drill 09, /drill torch t04</Text>
+      <Text color={C.dim}>Pick a lesson for extra practice: /drill 09, /drill random, /drill torch t04</Text>
     </Box>
   )
 }
@@ -213,10 +218,10 @@ function Tile({ ui, value, label, color, width }: { ui: UI; value: string; label
   )
 }
 
-function Section({ ui, name, lessons, width, isOpen }: {
-  ui: UI; name: string; lessons: Stats['lessons']; width: number; isOpen: boolean
+function Section({ ui, name, lessons, width, isOpen, hotkey, onToggle }: {
+  ui: UI; name: string; lessons: Stats['lessons']; width: number; isOpen: boolean; hotkey: string; onToggle: () => void
 }) {
-  const { Box, Text } = ui
+  const { Box, Text, Button } = ui
   const total = lessons.reduce((n, l) => n + l.total, 0)
   const mastered = lessons.reduce((n, l) => n + l.mastered, 0)
   const learning = lessons.reduce((n, l) => n + l.learning, 0)
@@ -227,6 +232,7 @@ function Section({ ui, name, lessons, width, isOpen }: {
   const nameWidth = Math.min(22, width - 12)
   return (
     <Box flexDirection="column">
+      <Button key={`section-${hotkey}`} plain hotkey={hotkey} onPress={onToggle}>
       <Text mono>
         <Text color={isOpen ? C.text : C.dim} bold>{(isOpen ? '▾ ' : '▸ ') + name.padEnd(15)}</Text>
         <Text color={C.good}>{'█'.repeat(m)}</Text>
@@ -235,6 +241,7 @@ function Section({ ui, name, lessons, width, isOpen }: {
         <Text color={C.dim}> {mastered + learning}/{total}</Text>
         {due > 0 && <Text color={C.warn}> ◆{due}</Text>}
       </Text>
+      </Button>
       {isOpen && lessons.map(lesson => (
         <Text mono>
           <Text color={C.dim}>{'   ' + lessonName(lesson.lesson).slice(0, nameWidth).padEnd(nameWidth)} </Text>
@@ -248,16 +255,28 @@ function Section({ ui, name, lessons, width, isOpen }: {
   )
 }
 
-function Dojo({ ui, s, width }: { ui: UI; s: Stats; width: number }) {
+const RATED = {
+  easy: ['⚡', C.good], good: ['✓', C.good], hard: ['✓', C.warn], again: ['✗', C.bad],
+} as const
+
+function Dojo({ ui, s, width, opened, onOpen }: {
+  ui: UI; s: Stats; width: number; opened: string[] | null; onOpen: (sections: string[]) => void
+}) {
   const { Box, Text } = ui
   const belt = beltFor(s.level)
   const due = s.due.dsa + s.due.torch
   const wide = width >= 56
   const tileWidth = Math.floor((width - (wide ? 3 : 1)) / (wide ? 4 : 2))
   const grouped = SECTIONS.map(([name, re]) => [name, s.lessons.filter(l => re.test(l.lesson))] as const)
-  const open = grouped.find(([, ls]) => ls.some(l => l.due > 0))
+  const auto = grouped.find(([, ls]) => ls.some(l => l.due > 0))
     ?? grouped.find(([, ls]) => ls.some(l => l.mastered + l.learning > 0 && l.mastered < l.total))
     ?? grouped[0]!
+  const isOpen = (name: string) => (opened ?? [auto[0]]).includes(name)
+  const toggle = (name: string) => {
+    const now = opened ?? [auto[0]]
+    onOpen(now.includes(name) ? now.filter(n => n !== name) : [...now, name])
+  }
+  const nameWidth = Math.max(10, Math.min(18, width - 26))
   const earned = new Set(s.achievements.map(a => a.name))
   const locked = s.catalog.filter(a => !earned.has(a.name) && a.name !== 'Mastered ...')
 
@@ -287,11 +306,30 @@ function Dojo({ ui, s, width }: { ui: UI; s: Stats; width: number }) {
       <Heatmap ui={ui} heat={s.heat} months={s.heat_months} />
 
       <Box flexDirection="column">
-        <Text bold color={C.text}>SKILL TREE <Text color={C.dim}>■ mastered ■ learning ■ new</Text></Text>
-        {grouped.map(([name, ls]) => (
-          <Section ui={ui} name={name} lessons={ls} width={width} isOpen={name === open[0]} />
+        <Text bold color={C.text}>SKILL TREE <Text color={C.dim}>■ mastered ■ learning ■ new · 1-5 open/close</Text></Text>
+        {grouped.map(([name, ls], i) => (
+          <Section ui={ui} name={name} lessons={ls} width={width} isOpen={isOpen(name)}
+            hotkey={String(i + 1)} onToggle={() => toggle(name)} />
         ))}
       </Box>
+
+      {s.recent.length > 0 && (
+        <Box flexDirection="column">
+          <Text bold color={C.text}>RECENT</Text>
+          {s.recent.map(r => {
+            const [icon, color] = RATED[r.rating]
+            const back = r.due_in <= 0 ? 'due now' : r.due_in === 1 ? 'back tmrw' : `back in ${r.due_in}d`
+            return (
+              <Text mono>
+                <Text color={color}>{icon} </Text>
+                <Text color={C.text}>{r.name.slice(0, nameWidth).padEnd(nameWidth)} </Text>
+                <Text color={C.dim}>{lessonName(r.lesson).slice(0, 14).padEnd(14)} </Text>
+                <Text color={r.due_in <= 0 ? C.warn : C.cyan}>{back}</Text>
+              </Text>
+            )
+          })}
+        </Box>
+      )}
 
       <Box flexDirection="column">
         <Text bold color={C.text}>TROPHIES <Text color={C.dim}>{earned.size} earned</Text></Text>
@@ -321,7 +359,7 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: 'drill',
       description: 'Spaced-repetition coding drill in nano (try /drill help)',
-      argumentHint: '[torch] [lesson] | giveup | skip | stats',
+      argumentHint: '[torch] [random | lesson] | giveup | skip | stats',
       isTerminalOnly: true,
     })
     $.ui.status(undefined) // the band above the prompt shows this now
@@ -406,6 +444,8 @@ export const register: Register = (on, options) => {
     const ui = $.ui.resolve(e)
     const s = await read($, stats)
     if (!s) return <ui.Text color={C.dim}>Loading your dojo...</ui.Text>
-    return <Dojo ui={ui} s={s} width={Math.max(30, e.props.bodyColumns)} />
+    const opened = await read($, openSections)
+    return <Dojo ui={ui} s={s} width={Math.max(30, e.props.bodyColumns)} opened={opened}
+      onOpen={sections => update($, openSections, () => sections)} />
   })
 }

@@ -1,7 +1,7 @@
 // Drawing helpers: belts, a block font, gradients, bars and the heatmap.
 // Each takes the resolved elements (`ui`), since those come from the surface.
 
-export type UI = { Box: any; Text: any }
+export type UI = { Box: any; Text: any; Button: any }
 
 // ---------------------------------------------------------------- color
 

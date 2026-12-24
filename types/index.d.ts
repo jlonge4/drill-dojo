@@ -26,6 +26,7 @@ export type Stats = {
   mastered: number
   days: { day: string; done: number; retention: number | null }[]
   heat: (number | null)[]
+  recent: { id: string; name: string; lesson: string; rating: 'easy' | 'good' | 'hard' | 'again'; day: string; xp: number | null; due_in: number }[]
   heat_start: string
   heat_months: [number, string][]
   catalog: { name: string; why: string }[]
@@ -38,7 +39,7 @@ export type Stats = {
 export type Passed = {
   name: string
   title_card: string
-  rating: 'good' | 'hard'
+  rating: 'easy' | 'good' | 'hard'
   kind: 'new' | 'review' | 'practice'
   attempts: number
   xp_gained: number
@@ -69,6 +70,8 @@ declare module 'claude-code' {
       stats: Shaped<Stats | null>
       /** Cards by the output text they belong to, newest last. */
       cards: Shaped<[string, Card][]>
+      /** Skill tree sections the person opened; null until they toggle one. */
+      open: Shaped<string[] | null>
     }
   }
 }
